@@ -3,7 +3,7 @@
 # 列出当前项目目录对应的所有历史会话，在 fzf 预览栏显示完整对话内容，
 # 选中后调起 `claude --resume <uuid>` 恢复。
 
-set -euo pipefail
+set -eu
 
 # 内部预览分发: ccr __preview <jsonl-path>
 if [[ "${1:-}" == "__preview" ]]; then
