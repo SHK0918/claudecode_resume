@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# ccr — Claude Code 历史会话选择器，带实时对话预览。
+# 列出当前项目目录对应的所有历史会话，在 fzf 预览栏显示完整对话内容，
+# 选中后调起 `claude --resume <uuid>` 恢复。
+
+set -euo pipefail
+
+# 内部预览分发: ccr __preview <jsonl-path>
+if [[ "${1:-}" == "__preview" ]]; then
+  shift
+  file="$1"
+  jq -r '
+    if .type == "user" and (.message.content | type) == "string" then
+      "[36m[user][0m " + .message.content
+    elif .type == "assistant" and (.message.content | type) == "array" then
+      ( [ .message.content[]
+          | select(.type == "text")
+          | .text ] | join("\n") ) as $t
+      | if $t == "" then empty
+        else "[33m[asst][0m " + $t end
+    else empty end
+  ' "$file" 2>/dev/null
+  exit 0
+fi
+
+# 内部列表分发: ccr __list <project-dir>
+if [[ "${1:-}" == "__list" ]]; then
+  shift
+  dir="$1"
+  for f in $(ls -t "$dir"/*.jsonl 2>/dev/null); do
+    uuid=$(basename "$f" .jsonl)
+    mtime=$(stat -f '%Sm' -t '%m-%d %H:%M' "$f")
+    first=$(jq -r '
+      select(.type == "user" and (.message.content | type) == "string")
+      | .message.content' "$f" 2>/dev/null \
+      | grep -v '^$' \
+      | head -1 \
+      | tr -d '\r\n' \
+      | cut -c1-100)
+    [[ -z "$first" ]] && first="(无用户消息)"
+    printf '%s\t%s\t%s\t%s\n' "$mtime" "$uuid" "$first" "$f"
+  done
+  exit 0
+fi
+
+# 主入口
+for dep in fzf jq claude; do
+  if ! command -v "$dep" >/dev/null 2>&1; then
+    echo "ccr: 缺少依赖 '$dep'，请先安装" >&2
+    exit 1
+  fi
+done
+
+slug=$(pwd | sed 's|/|-|g')
+proj_dir="$HOME/.claude/projects/$slug"
+
+if [[ ! -d "$proj_dir" ]]; then
+  echo "ccr: 当前目录无历史会话: $proj_dir" >&2
+  exit 1
+fi
+
+shopt -s nullglob
+files=("$proj_dir"/*.jsonl)
+if [[ ${#files[@]} -eq 0 ]]; then
+  echo "ccr: $proj_dir 下没有 .jsonl 文件" >&2
+  exit 1
+fi
+
+self="${BASH_SOURCE[0]}"
+
+selected=$(
+  "$self" __list "$proj_dir" \
+    | fzf --ansi \
+          --delimiter=$'\t' \
+          --with-nth=1,2,3 \
+          --no-sort \
+          --tiebreak=index \
+          --preview="bash $self __preview {4}" \
+          --preview-window='right,60%,wrap' \
+          --height=90% \
+          --layout=reverse \
+          --prompt='resume > ' \
+          --header='↑/↓ 切换 · Enter 恢复 · Ctrl-/ 切换预览位置' \
+          --bind='ctrl-/:change-preview-window(down,60%,wrap|right,60%,wrap)'
+)
+
+[[ -z "$selected" ]] && exit 0
+
+uuid=$(printf '%s' "$selected" | awk -F'\t' '{print $2}')
+[[ -z "$uuid" ]] && { echo "ccr: 解析 uuid 失败" >&2; exit 1; }
+
+exec claude --resume "$uuid"

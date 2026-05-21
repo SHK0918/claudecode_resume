@@ -1,0 +1,11 @@
+# 临时下载文件
+*.tgz
+*.tar.gz
+
+# macOS
+.DS_Store
+
+# 编辑器
+.idea/
+.vscode/
+*.swp
