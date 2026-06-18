@@ -24,8 +24,8 @@ Claude Code 内置的 `/resume` 选择器只显示每个会话的"首句话"，�
 ### 标准安装
 
 ```bash
-git clone git@gitlab.qima-inc.com:sunhaokai/claude-code-resume.git
-cd claude-code-resume
+git clone https://github.com/SHK0918/claudecode_resume.git
+cd claudecode_resume
 ./install.sh
 ```
 
